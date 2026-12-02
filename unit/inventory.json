@@ -2096,7 +2096,7 @@
           "name": "ODEmulateFromBuffer",
           "signature_line": 1260,
           "body_line": 1283,
-          "end_line": 2382,
+          "end_line": 2414,
           "platforms": [
             "unix",
             "windows",
@@ -2107,9 +2107,9 @@
         },
         {
           "name": "ODEmulateFillArea",
-          "signature_line": 2382,
-          "body_line": 2405,
-          "end_line": 2432,
+          "signature_line": 2414,
+          "body_line": 2437,
+          "end_line": 2464,
           "platforms": [
             "unix",
             "windows",

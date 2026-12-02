@@ -1289,6 +1289,9 @@ static void ODEmulateFromBuffer(const char *pszBuffer, BOOL bRemoteEcho,
    INT nCharsThisTick;
    tODTimer ModemSimTimer;
    BOOL bUseSessionScreen;
+   const char *pszSubstitution;
+   /* Two 64-bit decimal values, a separator, and the terminator. */
+   char szNumber[2 * 20 + 2];
 
    ASSERT(pszBuffer != NULL);
 
@@ -1349,6 +1352,7 @@ static void ODEmulateFromBuffer(const char *pszBuffer, BOOL bRemoteEcho,
       }
 
       bEchoThisChar = bRemoteEcho;
+      pszSubstitution = NULL;
 
       /* Switch according to ANSI emulator state. */
       switch(btANSISeqLevel)
@@ -1736,25 +1740,25 @@ static void ODEmulateFromBuffer(const char *pszBuffer, BOOL bRemoteEcho,
                         switch(chCurrent)
                         {
                            case 'A':
-                              od_disp_str(od_control.user_name);
+                              pszSubstitution = od_control.user_name;
                               break;
                            case 'B':
-                              od_disp_str(od_control.user_location);
+                              pszSubstitution = od_control.user_location;
                               break;
                            case 'C':
-                              od_disp_str(od_control.user_password);
+                              pszSubstitution = od_control.user_password;
                               break;
                            case 'D':
-                              od_disp_str(od_control.user_dataphone);
+                              pszSubstitution = od_control.user_dataphone;
                               break;
                            case 'E':
-                              od_disp_str(od_control.user_homephone);
+                              pszSubstitution = od_control.user_homephone;
                               break;
                            case 'F':
-                              od_disp_str(od_control.user_lastdate);
+                              pszSubstitution = od_control.user_lastdate;
                               break;
                            case 'G':
-                              od_disp_str(od_control.user_lasttime);
+                              pszSubstitution = od_control.user_lasttime;
                               break;
                            case 'H':
                               btScrollLines = 0;
@@ -1781,47 +1785,62 @@ static void ODEmulateFromBuffer(const char *pszBuffer, BOOL bRemoteEcho,
                                  }
                               }
                               szToRepeat[btRepeatCount] = '\0';
-                              od_disp_str(szToRepeat);
+                              pszSubstitution = szToRepeat;
                               break;
                            case 'L':
-                              od_printf("%lu",
+                              sprintf(szNumber, "%lu",
                                  (unsigned long)od_control.user_net_credit);
+                              pszSubstitution = szNumber;
                               break;
                            case 'M':
-                              od_printf("%u", od_control.user_messages);
+                              sprintf(szNumber, "%u",
+                                 (unsigned)od_control.user_messages);
+                              pszSubstitution = szNumber;
                               break;
                            case 'N':
-                              od_printf("%lu",
+                              sprintf(szNumber, "%lu",
                                  (unsigned long)od_control.user_lastread);
+                              pszSubstitution = szNumber;
                               break;
                            case 'O':
-                              od_printf("%u", od_control.user_security);
+                              sprintf(szNumber, "%u",
+                                 (unsigned)od_control.user_security);
+                              pszSubstitution = szNumber;
                               break;
                            case 'P':
-                              od_printf("%lu",
+                              sprintf(szNumber, "%lu",
                                  (unsigned long)od_control.user_numcalls);
+                              pszSubstitution = szNumber;
                               break;
                            case 'Q':
-                              od_printf("%lu",
+                              sprintf(szNumber, "%lu",
                                  (unsigned long)od_control.user_uploads);
+                              pszSubstitution = szNumber;
                               break;
                            case 'R':
-                              od_printf("%lu",
+                              sprintf(szNumber, "%lu",
                                  (unsigned long)od_control.user_upk);
+                              pszSubstitution = szNumber;
                               break;
                            case 'S':
-                              od_printf("%lu",
+                              sprintf(szNumber, "%lu",
                                  (unsigned long)od_control.user_downloads);
+                              pszSubstitution = szNumber;
                               break;
                            case 'T':
-                              od_printf("%lu",
+                              sprintf(szNumber, "%lu",
                                  (unsigned long)od_control.user_downk);
+                              pszSubstitution = szNumber;
                               break;
                            case 'U':
-                              od_printf("%d", od_control.user_time_used);
+                              sprintf(szNumber, "%d",
+                                 (int)od_control.user_time_used);
+                              pszSubstitution = szNumber;
                               break;
                            case 'V':
-                              od_printf("%d", od_control.user_screen_length);
+                              sprintf(szNumber, "%d",
+                                 (int)od_control.user_screen_length);
+                              pszSubstitution = szNumber;
                               break;
                            case 'W':
                               btRepeatCount = 0;
@@ -1836,79 +1855,79 @@ static void ODEmulateFromBuffer(const char *pszBuffer, BOOL bRemoteEcho,
                                  }
                                  ++btRepeatCount;
                               }
-                              od_disp_str(szToRepeat);
+                              pszSubstitution = szToRepeat;
                               break;
                            case 'X':
                               if(od_control.user_ansi)
                               {
-                                 od_disp_str("ON");
+                                 pszSubstitution = "ON";
                               }
                               else
                               {
-                                 od_disp_str("OFF");
+                                 pszSubstitution = "OFF";
                               }
                               break;
                            case 'Y':
                               if(od_control.user_attribute & 0x04)
                               {
-                                 od_disp_str("ON");
+                                 pszSubstitution = "ON";
                               }
                               else
                               {
-                                 od_disp_str("OFF");
+                                 pszSubstitution = "OFF";
                               }
                               break;
                            case 'Z':
                               if(od_control.user_attribute & 0x02)
                               {
-                                 od_disp_str("ON");
+                                 pszSubstitution = "ON";
                               }
                               else
                               {
-                                 od_disp_str("OFF");
+                                 pszSubstitution = "OFF";
                               }
                               break;
                            case '0':
                               if(od_control.user_attribute & 0x40)
                               {
-                                 od_disp_str("ON");
+                                 pszSubstitution = "ON";
                               }
                               else
                               {
-                                 od_disp_str("OFF");
+                                 pszSubstitution = "OFF";
                               }
                               break;
                            case '1':
                               if(od_control.user_attribute & 0x80)
                               {
-                                 od_disp_str("ON");
+                                 pszSubstitution = "ON";
                               }
                               else
                               {
-                                 od_disp_str("OFF");
+                                 pszSubstitution = "OFF";
                               }
                               break;
                            case '2':
                               if(od_control.user_attrib2 & 0x01)
                               {
-                                 od_disp_str("ON");
+                                 pszSubstitution = "ON";
                               }
                               else
                               {
-                                 od_disp_str("OFF");
+                                 pszSubstitution = "OFF";
                               }
                               break;
                            case '3':
-                              od_disp_str(od_control.user_handle);
+                              pszSubstitution = od_control.user_handle;
                               break;
                            case '4':
-                              od_disp_str(od_control.user_firstcall);
+                              pszSubstitution = od_control.user_firstcall;
                               break;
                            case '5':
-                              od_disp_str(od_control.user_birthday);
+                              pszSubstitution = od_control.user_birthday;
                               break;
                            case '6':
-                              od_disp_str(od_control.user_subdate);
+                              pszSubstitution = od_control.user_subdate;
                               break;
                            case '7':
                               /* days until subscrption expiry */
@@ -1916,31 +1935,33 @@ static void ODEmulateFromBuffer(const char *pszBuffer, BOOL bRemoteEcho,
                            case '8':
                               if(od_control.user_attrib2 & 0x02)
                               {
-                                 od_disp_str("ON");
+                                 pszSubstitution = "ON";
                               }
                               else
                               {
-                                 od_disp_str("OFF");
+                                 pszSubstitution = "OFF";
                               }
                               break;
                            case '9':
-                              od_printf("%lu:%lu",
+                              sprintf(szNumber, "%lu:%lu",
                                  (unsigned long)od_control.user_uploads,
                                  (unsigned long)od_control.user_downloads);
+                              pszSubstitution = szNumber;
                               break;
                            case ':':
-                              od_printf("%lu:%lu",
+                              sprintf(szNumber, "%lu:%lu",
                                  (unsigned long)od_control.user_upk,
                                  (unsigned long)od_control.user_downk);
+                              pszSubstitution = szNumber;
                               break;
                            case ';':
                               if(od_control.user_attrib2 & 0x04)
                               {
-                                 od_disp_str("ON");
+                                 pszSubstitution = "ON";
                               }
                               else
                               {
-                                 od_disp_str("OFF");
+                                 pszSubstitution = "OFF";
                               }
                         }
                         btAvatarSeqLevel=0;
@@ -1952,11 +1973,12 @@ static void ODEmulateFromBuffer(const char *pszBuffer, BOOL bRemoteEcho,
                         switch(chCurrent)
                         {
                            case 'A':
-                              od_printf("%lu",
+                              sprintf(szNumber, "%lu",
                                  (unsigned long)od_control.system_calls);
+                              pszSubstitution = szNumber;
                               break;
                            case 'B':
-                              od_disp_str(od_control.system_last_caller);
+                              pszSubstitution = od_control.system_last_caller;
                               break;
                            case 'C':
                               /* number of active messages */
@@ -1989,23 +2011,26 @@ static void ODEmulateFromBuffer(const char *pszBuffer, BOOL bRemoteEcho,
                               /* Seconds connected (0) */
                               break;
                            case 'M':
-                              od_printf("%d", od_control.user_time_used);
+                              sprintf(szNumber, "%d",
+                                 (int)od_control.user_time_used);
+                              pszSubstitution = szNumber;
                               break;
                            case 'N':
-                              od_disp_str("00");
+                              pszSubstitution = "00";
                               break;
                            case 'O':
                               /* Minutes remaining today */
-                              od_printf("%d", od_control.user_timelimit);
+                              sprintf(szNumber, "%d",
+                                 (int)od_control.user_timelimit);
+                              pszSubstitution = szNumber;
                               break;
                            case 'P':
                               /* seconds remaining today (0) */
                               break;
                            case 'Q':
-                              od_printf("0", od_control.user_timelimit);
-                              break;
+                              /* Seconds remaining today (0). */
                            case 'R':      /* current baud rate */
-                              od_printf("0", od_control.baud);
+                              pszSubstitution = "0";
                               break;
                            case 'S':
                               /* day of the week (MON, TUE) */
@@ -2017,7 +2042,7 @@ static void ODEmulateFromBuffer(const char *pszBuffer, BOOL bRemoteEcho,
                               /* Minutes until next system event */
                               break;
                            case 'V':
-                              ODScrnDisplayString(od_control.event_starttime);
+                              pszSubstitution = od_control.event_starttime;
                               break;
                            case 'W':
                               /* line number (from command line) */
@@ -2369,6 +2394,13 @@ static void ODEmulateFromBuffer(const char *pszBuffer, BOOL bRemoteEcho,
             }
       }
 
+      if(pszSubstitution != NULL)
+      {
+         if(bRemoteEcho && od_control.baud != 0)
+            ODCoreSendRemoteBuffer(pszSubstitution,
+               (INT)strlen(pszSubstitution));
+         ODScrnDisplayString(pszSubstitution);
+      }
       if(bEchoThisChar && od_control.baud != 0)
       {
          ODCoreSendRemoteByte((BYTE)chCurrent);

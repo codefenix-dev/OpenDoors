@@ -283,6 +283,9 @@ def drive_emulation(peer: socket.socket, timeout: int) -> bytearray:
                 f"emulation transcript lacks {expected!r}: "
                 f"{bytes(transcript)!r}"
             )
+    for unexpected in (b"EMU-LOCAL-USER", b"31415926"):
+        if unexpected in transcript:
+            raise RuntimeError(f"local-only substitution sent {unexpected!r}")
     return transcript
 
 

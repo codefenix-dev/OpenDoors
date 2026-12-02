@@ -20,13 +20,14 @@
 #define UT_CUSTOM_MOCK_ODScrnClear
 #define UT_CUSTOM_MOCK_ODScrnClearToEndOfLine
 #define UT_CUSTOM_MOCK_ODScrnEnableScrolling
-#define UT_CUSTOM_MOCK_od_disp_str
-#define UT_CUSTOM_MOCK_od_printf
+#define UT_CUSTOM_MOCK_sprintf
+#define UT_CUSTOM_MOCK_strlen
 #define UT_CUSTOM_MOCK_od_exit
 #define UT_CUSTOM_MOCK_strcmp
 #define UT_CUSTOM_MOCK_atoi
 #define UT_CUSTOM_MOCK_abs
 #define UT_CUSTOM_MOCK_ODCoreSendRemoteByte
+#define UT_CUSTOM_MOCK_ODCoreSendRemoteBuffer
 
 #define UT_EMU_MAX_CALLS 512
 static BOOL ut_session_available;
@@ -42,14 +43,16 @@ static INT ut_cursor_rows[UT_EMU_MAX_CALLS];
 static unsigned ut_char_calls;
 static BYTE ut_chars[UT_EMU_MAX_CALLS];
 static unsigned ut_string_calls, ut_attribute_calls;
+static const char *ut_expected_string;
 static unsigned ut_clear_calls, ut_clear_eol_calls, ut_scrolling_calls;
-static unsigned ut_disp_calls, ut_printf_calls, ut_exit_calls;
+static unsigned ut_exit_calls;
 static unsigned ut_remote_calls;
 static BYTE ut_remote[UT_EMU_MAX_CALLS];
 static const char ut_ra_user_parameters[] =
    "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789:;";
 static const char ut_ra_system_parameters[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZ012";
 static const char ut_ansi_commands[] = "su@PLMrEFl";
+static const char ut_expected_event_stream[] = "[12:34]";
 int utm_strcmp(const char *left, const char *right);
 
 BOOL utm_ODSessionScreenAvailable(void) { return(ut_session_available); }
@@ -121,6 +124,8 @@ void ODCALL utm_ODScrnDisplayChar(unsigned char value)
 void ODCALL utm_ODScrnDisplayString(const char *text)
 {
    UT_ASSERT(text != NULL);
+   if(ut_expected_string != NULL)
+      UT_ASSERT(utm_strcmp(ut_expected_string, text) == 0);
    ++ut_string_calls;
 }
 void ODCALL utm_ODScrnSetAttribute(BYTE attribute)
@@ -135,19 +140,26 @@ void utm_ODScrnEnableScrolling(BOOL enable)
    (void)enable;
    ++ut_scrolling_calls;
 }
-void ODCALL utm_od_disp_str(const char *text)
-{
-   UT_ASSERT(text != NULL);
-   ++ut_disp_calls;
-}
-void ODVCALL utm_od_printf(const char *format, ...)
+int utm_sprintf(char *output, const char *format, ...)
 {
    va_list arguments;
-   UT_ASSERT(format != NULL);
+   int written;
+
    va_start(arguments, format);
+   written = vsprintf(output, format, arguments);
    va_end(arguments);
-   ++ut_printf_calls;
+   return(written);
 }
+
+size_t utm_strlen(const char *text)
+{
+   const char *end = text;
+
+   while(*end != '\0')
+      ++end;
+   return((size_t)(end - text));
+}
+
 void ODCALL utm_od_exit(INT error_level, BOOL hangup)
 {
    UT_ASSERT_EQ_INT(2, error_level);
@@ -173,6 +185,14 @@ tODResult utm_ODCoreSendRemoteByte(BYTE value)
    return(kODRCSuccess);
 }
 
+tODResult utm_ODCoreSendRemoteBuffer(const void *buffer, INT size)
+{
+   UT_ASSERT(size >= 0 && (unsigned)size <= sizeof(ut_remote) - ut_remote_calls);
+   memcpy(ut_remote + ut_remote_calls, buffer, (size_t)size);
+   ut_remote_calls += (unsigned)size;
+   return(kODRCSuccess);
+}
+
 static void reset_emulator(void)
 {
    ut_session_available = FALSE;
@@ -181,8 +201,9 @@ static void reset_emulator(void)
    ut_timer_start_calls = ut_timer_wait_calls = ut_answer_calls = 0;
    ut_info_calls = ut_copy_calls = ut_cursor_calls = ut_fill_calls = 0;
    ut_char_calls = ut_string_calls = ut_attribute_calls = 0;
+   ut_expected_string = NULL;
    ut_clear_calls = ut_clear_eol_calls = ut_scrolling_calls = 0;
-   ut_disp_calls = ut_printf_calls = ut_exit_calls = ut_remote_calls = 0;
+   ut_exit_calls = ut_remote_calls = 0;
    ut_info.winleft = 1; ut_info.wintop = 1;
    ut_info.winright = 80; ut_info.winbottom = 25;
    ut_info.attribute = 7; ut_info.curx = 10; ut_info.cury = 10;
@@ -441,12 +462,13 @@ static void covers_remote_access_user_parameter_codes(void)
    utt_ODEmulateFromBuffer(value, FALSE, FALSE);
 
    reset_emulator();
-   od_control.user_name[0] = 'F'; od_control.user_name[1] = ' '; 
-   od_control.user_name[2] = 'L'; od_control.user_name[3] = '\0';
+   strcpy(od_control.user_name, "First Last");
+   ut_expected_string = "First";
    btAvatarSeqLevel = 21; value[0] = 'W';
    utt_ODEmulateFromBuffer(value, FALSE, FALSE);
    reset_emulator();
-   od_control.user_name[0] = 'F'; od_control.user_name[1] = '\0';
+   strcpy(od_control.user_name, "First");
+   ut_expected_string = "First";
    btAvatarSeqLevel = 21; value[0] = 'W';
    utt_ODEmulateFromBuffer(value, FALSE, FALSE);
 
@@ -474,6 +496,54 @@ static void covers_remote_access_user_parameter_codes(void)
    reset_emulator(); od_control.user_attrib2 = 0x04;
    btAvatarSeqLevel = 21; value[0] = ';';
    utt_ODEmulateFromBuffer(value, FALSE, FALSE);
+}
+
+static void keeps_local_only_substitutions_on_the_local_screen(void)
+{
+   reset_emulator();
+   od_control.baud = 9600L;
+   ut_session_available = TRUE;
+   strcpy(od_control.user_name, "LOCAL-NAME");
+   ut_expected_string = "LOCAL-NAME";
+   utt_ODEmulateFromBuffer("\006A", FALSE, FALSE);
+   UT_ASSERT_EQ_UINT(1, ut_string_calls);
+   UT_ASSERT_EQ_UINT(0, ut_remote_calls);
+   UT_ASSERT_EQ_UINT(0, ut_session_begin_calls);
+
+   reset_emulator();
+   od_control.baud = 9600L;
+   ut_session_available = TRUE;
+   od_control.user_uploads = 4000000001UL;
+   ut_expected_string = "4000000001";
+   utt_ODEmulateFromBuffer("\006Q", FALSE, FALSE);
+   UT_ASSERT_EQ_UINT(1, ut_string_calls);
+   UT_ASSERT_EQ_UINT(0, ut_remote_calls);
+   UT_ASSERT_EQ_UINT(0, ut_session_begin_calls);
+}
+
+static void routes_substitutions_with_remote_echo_enabled(void)
+{
+   unsigned index;
+
+   reset_emulator();
+   od_control.baud = 9600L;
+   ut_session_available = TRUE;
+   strcpy(od_control.event_starttime, "12:34");
+   ut_expected_string = "12:34";
+   utt_ODEmulateFromBuffer("[\013V]", TRUE, TRUE);
+   UT_ASSERT_EQ_UINT(1, ut_string_calls);
+   UT_ASSERT_EQ_UINT(1, ut_session_begin_calls);
+   UT_ASSERT_EQ_UINT(1, ut_session_end_calls);
+   UT_ASSERT_EQ_UINT(sizeof(ut_expected_event_stream) - 1, ut_remote_calls);
+   for(index = 0; index < sizeof(ut_expected_event_stream) - 1; ++index)
+      UT_ASSERT_EQ_UINT((BYTE)ut_expected_event_stream[index], ut_remote[index]);
+
+   reset_emulator();
+   ut_expected_string = "12:34";
+   utt_ODEmulateFromBuffer("\013V", TRUE, TRUE);
+   UT_ASSERT_EQ_UINT(1, ut_string_calls);
+   UT_ASSERT_EQ_UINT(0, ut_remote_calls);
+   UT_ASSERT_EQ_UINT(0, ut_session_begin_calls);
 }
 
 static void covers_remote_access_system_parameter_codes(void)
@@ -623,6 +693,8 @@ static const UTTestCase ut_cases[] = {
    {"AVATAR commands", covers_avatar_repeat_and_primary_command_dispatch},
    {"AVATAR states", covers_avatar_boundaries_and_extended_states},
    {"RA user codes", covers_remote_access_user_parameter_codes},
+   {"local-only RA substitutions", keeps_local_only_substitutions_on_the_local_screen},
+   {"remote echo for RA substitutions", routes_substitutions_with_remote_echo_enabled},
    {"RA system codes", covers_remote_access_system_parameter_codes},
    {"ANSI parser", covers_ansi_sequence_recognition_and_parameter_parsing},
    {"ANSI cursor", covers_ansi_cursor_movement_and_positioning},

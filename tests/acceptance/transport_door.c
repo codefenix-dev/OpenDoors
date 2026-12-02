@@ -515,6 +515,10 @@ static int RunEmulationScenario(void)
    static char avatar_delete[] = {0x16, 0x0e, 0};
    static char ra_values[] = {0x06, 'A', '|', 0x06, 'H', '|',
       0x0b, 'A', 0};
+   static char local_name[] = "EMU-LOCAL-USER";
+   static char local_number[] = "31415926";
+   static unsigned char local_screen[4004];
+   size_t index;
 
    Marker("EMULATION-ANSI");
    od_disp_emu("\x1b[2J\x1b[3;5H\x1b[1;33;44mAB", TRUE);
@@ -557,6 +561,23 @@ static int RunEmulationScenario(void)
    od_control.od_no_ra_codes = FALSE;
    Marker("EMULATION-RA");
    od_disp_emu(ra_values, TRUE);
+
+   od_disp_emu("\x1b[18;2H", TRUE);
+   strcpy(od_control.user_name, local_name);
+   od_control.system_calls = 31415926;
+   od_disp_emu("\x1b[17;5H\006A", FALSE);
+   od_disp_emu("\x1b[19;5H\013A", FALSE);
+   OD_TEST_CHECK(ScreenMatches(2, 18, " ", -1));
+   OD_TEST_CHECK(ScreenMatches(5, 17, " ", -1));
+   OD_TEST_CHECK(ScreenMatches(5, 19, " ", -1));
+   OD_TEST_CHECK(od_save_screen(local_screen));
+   OD_TEST_CHECK(local_screen[3] >= 19);
+   for(index = 0; index < sizeof(local_name) - 1; ++index)
+      OD_TEST_CHECK(local_screen[4 + 16 * 160 + (4 + index) * 2]
+         == (unsigned char)local_name[index]);
+   for(index = 0; index < sizeof(local_number) - 1; ++index)
+      OD_TEST_CHECK(local_screen[4 + 18 * 160 + (4 + index) * 2]
+         == (unsigned char)local_number[index]);
 
    Marker("EMULATION-FORMATS");
    od_control.user_rip = TRUE;
