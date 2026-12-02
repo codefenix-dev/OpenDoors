@@ -1161,9 +1161,9 @@ tODResult ODScrnInitialize(void)
    ODScrnEnableCaret(TRUE);
 
 #ifdef ODPLAT_WIN32
-   /* Before the GUI exists, make both presentation buffers represent the
-    * same initial generation. Console output is first published after the
-    * dynamically sized session screen has been initialized. */
+   /* Initialize the display snapshot from the local buffer when allocated.
+    * The console publishes directly from the local buffer at the next
+    * presentation boundary. */
    if(pDisplayBuffer != NULL)
       memcpy(pDisplayBuffer, pScrnBuffer, SCREEN_BUFFER_SIZE);
    btDisplayCursorColumn = btCursorColumn + btLeftBoundary;
@@ -2905,7 +2905,7 @@ static BYTE ODFAR *ODSessionScreenCell(INT nColumn, INT nRow)
 }
 
 #ifdef ODPLAT_WIN32
-static void ODScrnConsoleCopyPersonalityRow(BYTE *pDestination, INT nWidth,
+static void ODScrnConsoleCopyLocalRow(BYTE *pDestination, INT nWidth,
    INT nSourceRow)
 {
    BYTE *pSource;
@@ -2937,14 +2937,8 @@ static BOOL ODScrnPublishConsole(void)
 {
    BYTE *pCells;
    BYTE *pDestination;
-   BYTE *pSource;
-   INT nRequestedWidth;
-   INT nRequestedHeight;
    INT nWidth;
    INT nHeight;
-   INT nRemoteHeight;
-   INT nTopRows;
-   INT nBottomRows;
    INT nRow;
    INT nColumn;
    INT nCursorColumn;
@@ -2952,55 +2946,28 @@ static BOOL ODScrnPublishConsole(void)
 
    if(!ODConsoleAvailable() || od_control.od_silent_mode)
       return(TRUE);
-   nRequestedWidth = bSessionScreenAvailable ? SessionScreen.nWidth
-      : od_control.user_screenwidth;
-   nRemoteHeight = bSessionScreenAvailable ? SessionScreen.nHeight
-      : od_control.user_screen_length;
-   nTopRows = btOutputTop > 0 ? btOutputTop - 1 : 0;
-   nBottomRows = btOutputBottom < OD_SCREEN_HEIGHT
-      ? OD_SCREEN_HEIGHT - btOutputBottom : 0;
-   nRequestedHeight = nRemoteHeight + nTopRows + nBottomRows;
-   ODConsoleSetSize(nRequestedWidth, nRequestedHeight, &nWidth, &nHeight);
+   ODConsoleSetSize(OD_SCREEN_WIDTH, OD_SCREEN_HEIGHT, &nWidth, &nHeight);
    pCells = (BYTE *)malloc((size_t)nWidth * (size_t)nHeight * 2U);
    if(pCells == NULL)
       return(FALSE);
    for(nRow = 0; nRow < nHeight; ++nRow)
    {
       pDestination = pCells + (size_t)nRow * (size_t)nWidth * 2U;
-      for(nColumn = 0; nColumn < nWidth; ++nColumn)
-      {
-         pDestination[nColumn * 2] = ' ';
-         pDestination[nColumn * 2 + 1] = 0x07;
-      }
-      if(!bSessionScreenAvailable)
-      {
-         /* Local mode uses the same fixed 80x25 buffer as DOS. */
-         if(nRow < OD_SCREEN_HEIGHT)
-            ODScrnConsoleCopyPersonalityRow(pDestination, nWidth, nRow);
-      }
-      else if(nRow < nTopRows)
-         ODScrnConsoleCopyPersonalityRow(pDestination, nWidth, nRow);
-      else if(nRow < nTopRows + nRemoteHeight)
-      {
-         nColumn = nWidth < SessionScreen.nWidth
-            ? nWidth : SessionScreen.nWidth;
-         pSource = ODSessionScreenCell(0, nRow - nTopRows);
-         memcpy(pDestination, pSource, (size_t)nColumn * 2U);
-      }
+      if(nRow < OD_SCREEN_HEIGHT)
+         ODScrnConsoleCopyLocalRow(pDestination, nWidth, nRow);
       else
       {
-         INT nPersonalityRow = btOutputBottom
-            + nRow - nTopRows - nRemoteHeight;
-         if(nPersonalityRow < OD_SCREEN_HEIGHT)
-            ODScrnConsoleCopyPersonalityRow(pDestination, nWidth,
-               nPersonalityRow);
+         for(nColumn = 0; nColumn < nWidth; ++nColumn)
+         {
+            pDestination[nColumn * 2] = ' ';
+            pDestination[nColumn * 2 + 1] = 0x07;
+         }
       }
    }
-   nCursorColumn = bSessionScreenAvailable
-      ? SessionScreen.nLeft + SessionScreen.nCursorColumn : btCursorColumn;
-   nCursorRow = bSessionScreenAvailable
-      ? nTopRows + SessionScreen.nTop + SessionScreen.nCursorRow
-      : btCursorRow;
+   nCursorColumn = btLeftBoundary + btCursorColumn;
+   if(nWidth > OD_SCREEN_WIDTH)
+      nCursorColumn += (nWidth - OD_SCREEN_WIDTH) / 2;
+   nCursorRow = btTopBoundary + btCursorRow;
    if(!ODConsoleWrite(pCells, nWidth, nHeight, nCursorColumn, nCursorRow,
       bCaretOn))
    {

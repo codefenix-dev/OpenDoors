@@ -2231,8 +2231,8 @@
       "platforms": ["windows"]
     },
     {
-      "source": "src/ODScrn.c", "function": "ODScrnConsoleCopyPersonalityRow",
-      "case": "unit/cases/ODScrn/ODScrnConsoleCopyPersonalityRow.c",
+      "source": "src/ODScrn.c", "function": "ODScrnConsoleCopyLocalRow",
+      "case": "unit/cases/ODScrn/ODScrnConsoleCopyLocalRow.c",
       "platforms": ["windows"]
     },
     {

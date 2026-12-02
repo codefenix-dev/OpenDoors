@@ -193,10 +193,10 @@ systems and are not part of the supported setup.
 ## Local and remote displays
 
 The remote terminal and the local Windows display are distinct endpoints.
-OpenDoors sends door output through its terminal model, updates the virtual
-screen, and presents that state locally. The local console or window size does
-not define the remote caller's screen size. This distinction is important when
-the caller uses a larger terminal than the local display.
+OpenDoors tracks the caller's terminal in a virtual screen and copies the
+portion that fits into the local output area. The Windows console displays the
+80×25 local screen, including local-only output and personality rows. The
+caller's terminal dimensions are configured independently.
 
 Block operations such as [`od_gettext()`](../reference/api/od_gettext.md),
 [`od_puttext()`](../reference/api/od_puttext.md), and

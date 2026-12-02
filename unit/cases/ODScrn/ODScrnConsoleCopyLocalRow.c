@@ -29,7 +29,7 @@ static void clips_personality_below_eighty_columns(void)
 {
    BYTE destination[20];
    reset_screen(); memset(destination, 0, sizeof(destination));
-   utt_ODScrnConsoleCopyPersonalityRow(destination, 10, 0);
+   utt_ODScrnConsoleCopyLocalRow(destination, 10, 0);
    UT_ASSERT_EQ_INT('A', destination[0]);
    UT_ASSERT_EQ_UINT(0x1f, destination[1]);
    UT_ASSERT_EQ_INT('J', destination[18]);
@@ -39,7 +39,7 @@ static void centers_and_extends_edge_backgrounds(void)
 {
    BYTE destination[204];
    reset_screen(); memset(destination, 0, sizeof(destination));
-   utt_ODScrnConsoleCopyPersonalityRow(destination, 101, 0);
+   utt_ODScrnConsoleCopyLocalRow(destination, 101, 0);
    UT_ASSERT_EQ_INT(' ', destination[0]);
    UT_ASSERT_EQ_UINT(0x10, destination[1]);
    UT_ASSERT_EQ_INT('A', destination[20]);

@@ -203,40 +203,44 @@ int main(int argc, char **argv)
    OD_TEST_CHECK(!od_control.od_silent_mode);
    OD_TEST_CHECK(output != INVALID_HANDLE_VALUE);
    OD_TEST_CHECK(GetConsoleScreenBufferInfo(output, &info));
-   if(info.dwSize.X < 100 || info.dwSize.Y < 32)
+   if(info.dwSize.X < 80 || info.dwSize.Y < 25)
    {
       fprintf(stderr,
-         "console canvas %dx%d, window (%d,%d)-(%d,%d), expected at least 100x32\n",
+         "console canvas %dx%d, window (%d,%d)-(%d,%d), expected at least 80x25\n",
          (int)info.dwSize.X, (int)info.dwSize.Y,
          (int)info.srWindow.Left, (int)info.srWindow.Top,
          (int)info.srWindow.Right, (int)info.srWindow.Bottom);
       fflush(stderr);
    }
-   /* Windows may enforce a larger host-dependent minimum buffer size. The
-    * console frontend must preserve at least the requested logical canvas
-    * and compose correctly across the actual buffer it reports. */
-   OD_TEST_CHECK(info.dwSize.X >= 100);
-   OD_TEST_CHECK(info.dwSize.Y >= 32);
-   origin.X = 0;
+   /* Windows may enforce a larger buffer than the 80x25 local screen. */
+   OD_TEST_CHECK(info.dwSize.X >= 80);
+   OD_TEST_CHECK(info.dwSize.Y >= 25);
+   origin.X = (SHORT)((info.dwSize.X - 80) / 2);
    origin.Y = 24;
    OD_TEST_CHECK(ReadConsoleOutputCharacterA(output, statusRow,
       sizeof(statusRow), origin, &statusRead));
-   origin.Y = info.dwSize.Y - 1;
-   OD_TEST_CHECK(ReadConsoleOutputCharacterA(output, extraRow,
-      sizeof(extraRow), origin, &extraRead));
    OD_TEST_CHECK(statusRead == sizeof(statusRow));
-   OD_TEST_CHECK(extraRead == sizeof(extraRow));
    statusNonblank = FALSE;
-   extraBlank = TRUE;
    for(index = 0; index < sizeof(statusRow); ++index)
    {
       if(statusRow[index] != ' ')
          statusNonblank = TRUE;
-      if(extraRow[index] != ' ')
-         extraBlank = FALSE;
    }
    OD_TEST_CHECK(statusNonblank);
-   OD_TEST_CHECK(extraBlank);
+   if(info.dwSize.Y > 25)
+   {
+      origin.Y = info.dwSize.Y - 1;
+      OD_TEST_CHECK(ReadConsoleOutputCharacterA(output, extraRow,
+         sizeof(extraRow), origin, &extraRead));
+      OD_TEST_CHECK(extraRead == sizeof(extraRow));
+      extraBlank = TRUE;
+      for(index = 0; index < sizeof(extraRow); ++index)
+      {
+         if(extraRow[index] != ' ')
+            extraBlank = FALSE;
+      }
+      OD_TEST_CHECK(extraBlank);
+   }
 
    OD_TEST_CHECK(od_set_personality("OD_ONEROW"));
    OD_TEST_CHECK(od_control.key_status[6] == 0x4200);
