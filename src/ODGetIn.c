@@ -171,7 +171,12 @@ static int nMatchedSequence = NO_MATCH;
 static BOOL bTimerActive = FALSE;
 #endif
 static BOOL bDoorwaySequence = FALSE;
-static BOOL bDoorwaySequencePending = FALSE;
+static enum
+{
+   kNoDoorwayPrefix,
+   kLocalDoorwayPrefix,
+   kRemoteDoorwayPrefix
+} ePendingDoorwayPrefix = kNoDoorwayPrefix;
 
 typedef struct
 {
@@ -330,8 +335,17 @@ static BOOL ODGetInputCore(tODInputEvent *pInputEvent,
    /* Local chars are always correctly received (no ANSI sequences) */
    LastInputEvent.bFromRemote = TRUE;
 
-   if((!bDoorwaySequence) && bDoorwaySequencePending && (!szCurrentSequence[0])) {
-      bDoorwaySequencePending=FALSE;
+   if(!bDoorwaySequence && ePendingDoorwayPrefix != kNoDoorwayPrefix
+         && !szCurrentSequence[0]) {
+      /* A translated read may have buffered a remote NUL before a raw read. */
+      if(ePendingDoorwayPrefix == kRemoteDoorwayPrefix && (wFlags & GETIN_RAW)) {
+         ePendingDoorwayPrefix = kNoDoorwayPrefix;
+         pInputEvent->EventType = EVENT_CHARACTER;
+         pInputEvent->bFromRemote = TRUE;
+         pInputEvent->chKeyPress = '\0';
+         return(TRUE);
+      }
+      ePendingDoorwayPrefix = kNoDoorwayPrefix;
       bDoorwaySequence=TRUE;
    }
 
@@ -344,13 +358,9 @@ static BOOL ODGetInputCore(tODInputEvent *pInputEvent,
          return(FALSE);
       }
 
-      /* If you have a *local* char, send it immediately */
-      if((!LastInputEvent.bFromRemote) && (LastInputEvent.chKeyPress != 0)
-#if 0
-            && (LastInputEvent.EventType == EVENT_EXTENDED_KEY)) {
-#else
-            ) {
-#endif
+      /* Return raw remote bytes and ordinary local keys immediately. */
+      if(LastInputEvent.bFromRemote ? (wFlags & GETIN_RAW)
+            : (LastInputEvent.chKeyPress != '\0')) {
          memcpy(pInputEvent, &LastInputEvent, sizeof(tODInputEvent));
          return(TRUE);
       }
@@ -396,7 +406,7 @@ static BOOL ODGetInputCore(tODInputEvent *pInputEvent,
 
    /* Now, continue adding chars, waiting at MOST MAX_CHARACTER_LATENCY between them */
    CALL_KERNEL_IF_NEEDED();
-   while((!bDoorwaySequencePending)
+   while((ePendingDoorwayPrefix == kNoDoorwayPrefix)
             && ((pDeadline == NULL
                ? ODGetInputWait(&LastInputEvent, MAX_CHARACTER_LATENCY)
                : ODGetInputWaitUntil(&LastInputEvent, pDeadline,
@@ -417,7 +427,8 @@ static BOOL ODGetInputCore(tODInputEvent *pInputEvent,
        * until the current sequence buffer is drained!
        */
       if(LastInputEvent.chKeyPress == 0) {
-         bDoorwaySequencePending=TRUE;
+         ePendingDoorwayPrefix = LastInputEvent.bFromRemote
+            ? kRemoteDoorwayPrefix : kLocalDoorwayPrefix;
          break;
       }
 

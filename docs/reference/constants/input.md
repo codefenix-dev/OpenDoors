@@ -45,9 +45,11 @@ member is not read.
 
 ### `GETIN_RAW`
 
-Return incoming bytes individually without extended-key sequence translation.
+Return remote bytes individually without extended-key sequence translation.
 This is appropriate for an application implementing its own byte-level
-protocol or terminal parser. Each byte is delivered as `EVENT_CHARACTER`.
+protocol or terminal parser. Each remote byte, including NUL (`0x00`), is
+delivered as `EVENT_CHARACTER`. Local extended keys still arrive as
+`EVENT_EXTENDED_KEY`.
 
 `GETIN_RAW` takes precedence over the translation behavior implied by
 `GETIN_RAWCTRL`; combining both cannot preserve extended sequences while also

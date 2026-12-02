@@ -74,13 +74,13 @@ must bound both the initial wait and any extended-sequence translation wait.
 | Flag | Behavior |
 | --- | --- |
 | [`GETIN_NORMAL`](../constants/input.md#getin_normal) | Translate recognized terminal sequences and control-key alternatives. |
-| [`GETIN_RAW`](../constants/input.md#getin_raw) | Return remote bytes individually as character events, without sequence translation. |
+| [`GETIN_RAW`](../constants/input.md#getin_raw) | Return remote bytes individually as character events, including NUL (`0x00`). |
 | [`GETIN_RAWCTRL`](../constants/input.md#getin_rawctrl) | Translate terminal sequences but return the control-key alternatives as ordinary character events. |
 
-The flags may be combined, although
-[`GETIN_RAW`](../constants/input.md#getin_raw) necessarily prevents all
-extended-sequence translation and therefore takes precedence over
-[`GETIN_RAWCTRL`](../constants/input.md#getin_rawctrl).
+[`GETIN_RAW`](../constants/input.md#getin_raw) takes precedence over
+[`GETIN_RAWCTRL`](../constants/input.md#getin_rawctrl) for remote input.
+Local extended keys still arrive as `EVENT_EXTENDED_KEY`. On a Telnet socket,
+Telnet protocol processing takes place before the bytes reach the input queue.
 
 This function does not update
 [`od_control.od_last_input`](../control/runtime.md#od_last_input); use the

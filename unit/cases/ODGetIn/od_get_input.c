@@ -44,7 +44,7 @@ static void reset_input_fixture(void)
    memset(ut_longest_results, 0xff, sizeof(ut_longest_results));
    ut_set_sequence("");
    bDoorwaySequence = FALSE;
-   bDoorwaySequencePending = FALSE;
+   ePendingDoorwayPrefix = kNoDoorwayPrefix;
    ut_wait_count = ut_wait_index = 0;
    ut_have_count = ut_have_index = 0;
    ut_code_count = ut_code_index = 0;
@@ -188,11 +188,27 @@ static void returns_an_untranslated_remote_character(void)
    queue_input(kODRCSuccess, 'x', TRUE);
    ut_have_results[0] = FALSE;
    ut_have_count = 1;
-   UT_ASSERT(utt_od_get_input(&output, 0, 7));
+   UT_ASSERT(utt_od_get_input(&output, 0, GETIN_NORMAL));
    UT_ASSERT_EQ_INT('x', output.chKeyPress);
    UT_ASSERT(output.bFromRemote);
    UT_ASSERT_EQ_UINT(1, ut_shift_calls);
    UT_ASSERT_EQ_INT(1, ut_last_shift);
+}
+
+static void raw_remote_null_is_returned_without_reading_the_next_byte(void)
+{
+   tODInputEvent output;
+   reset_input_fixture();
+   queue_input(kODRCSuccess, '\0', TRUE);
+   queue_input(kODRCSuccess, '\n', TRUE);
+   ut_code_results[0] = NO_MATCH;
+   ut_code_count = 1;
+
+   UT_ASSERT(utt_od_get_input(&output, 0, GETIN_RAW));
+   UT_ASSERT_EQ_INT(EVENT_CHARACTER, output.EventType);
+   UT_ASSERT(output.bFromRemote);
+   UT_ASSERT_EQ_INT('\0', output.chKeyPress);
+   UT_ASSERT_EQ_UINT(1, ut_wait_index);
 }
 
 static void local_null_starts_but_does_not_complete_doorway_input(void)
@@ -203,7 +219,7 @@ static void local_null_starts_but_does_not_complete_doorway_input(void)
    queue_input(kODRCTimeout, 0, TRUE);
    ut_code_results[0] = NO_MATCH;
    ut_code_count = 1;
-   UT_ASSERT(utt_od_get_input(&output, 0, 0));
+   UT_ASSERT(utt_od_get_input(&output, 0, GETIN_RAW));
    UT_ASSERT_EQ_INT(0, output.chKeyPress);
    UT_ASSERT_EQ_INT(EVENT_CHARACTER, output.EventType);
    UT_ASSERT(!bDoorwaySequence);
@@ -302,7 +318,33 @@ static void remote_null_defers_doorway_mode_until_buffer_drains(void)
    queue_input(kODRCSuccess, 0, TRUE);
    UT_ASSERT(utt_od_get_input(&output, 0, 0));
    UT_ASSERT_EQ_INT('x', output.chKeyPress);
-   UT_ASSERT(bDoorwaySequencePending);
+   UT_ASSERT_EQ_INT(kRemoteDoorwayPrefix, ePendingDoorwayPrefix);
+}
+
+static void raw_input_returns_a_remote_null_buffered_by_translation(void)
+{
+   tODInputEvent output;
+   reset_input_fixture();
+   ut_set_sequence("\033[");
+   ut_have_results[0] = TRUE;
+   ut_have_count = 2;
+   ut_code_results[0] = NO_MATCH;
+   ut_code_results[1] = NO_MATCH;
+   ut_code_count = 2;
+   ut_longest_results[0] = NO_MATCH;
+   ut_longest_count = 1;
+   queue_input(kODRCSuccess, '\0', TRUE);
+   queue_input(kODRCSuccess, '\n', TRUE);
+
+   UT_ASSERT(utt_od_get_input(&output, 0, GETIN_NORMAL));
+   UT_ASSERT_EQ_INT('\033', output.chKeyPress);
+   UT_ASSERT(utt_od_get_input(&output, 0, GETIN_RAW));
+   UT_ASSERT_EQ_INT('[', output.chKeyPress);
+   UT_ASSERT(utt_od_get_input(&output, 0, GETIN_RAW));
+   UT_ASSERT_EQ_INT(EVENT_CHARACTER, output.EventType);
+   UT_ASSERT(output.bFromRemote);
+   UT_ASSERT_EQ_INT('\0', output.chKeyPress);
+   UT_ASSERT_EQ_UINT(1, ut_wait_index);
 }
 
 static void timeout_can_settle_for_a_complete_sequence(void)
@@ -326,7 +368,7 @@ static void pending_state_exercises_each_promotion_condition(void)
 {
    tODInputEvent output;
    reset_input_fixture();
-   bDoorwaySequencePending = TRUE;
+   ePendingDoorwayPrefix = kRemoteDoorwayPrefix;
    queue_input(kODRCSuccess, 'P', TRUE);
    ut_code_results[0] = NO_MATCH;
    ut_code_count = 1;
@@ -335,23 +377,29 @@ static void pending_state_exercises_each_promotion_condition(void)
 
    reset_input_fixture();
    bDoorwaySequence = TRUE;
-   bDoorwaySequencePending = TRUE;
+   ePendingDoorwayPrefix = kRemoteDoorwayPrefix;
    ut_code_results[0] = NO_MATCH;
    ut_code_count = 1;
    UT_ASSERT(utt_od_get_input(&output, 0, 0));
    UT_ASSERT_EQ_INT(EVENT_CHARACTER, output.EventType);
 
    reset_input_fixture();
-   bDoorwaySequencePending = TRUE;
    ut_set_sequence("z");
    ut_have_results[0] = TRUE;
    ut_have_count = 1;
    ut_code_results[0] = NO_MATCH;
-   ut_code_count = 1;
+   ut_code_results[1] = NO_MATCH;
+   ut_code_count = 2;
    ut_longest_results[0] = NO_MATCH;
    ut_longest_count = 1;
+   queue_input(kODRCSuccess, '\0', FALSE);
+   queue_input(kODRCSuccess, 'L', FALSE);
    UT_ASSERT(utt_od_get_input(&output, 0, 0));
    UT_ASSERT_EQ_INT('z', output.chKeyPress);
+   UT_ASSERT(utt_od_get_input(&output, 0, GETIN_RAW));
+   UT_ASSERT_EQ_INT(EVENT_EXTENDED_KEY, output.EventType);
+   UT_ASSERT(!output.bFromRemote);
+   UT_ASSERT_EQ_INT('L', output.chKeyPress);
 }
 
 static const UTTestCase ut_cases[] = {
@@ -359,6 +407,7 @@ static const UTTestCase ut_cases[] = {
    {"initial timeout", initial_wait_can_fail},
    {"initial local character", returns_an_initial_local_character},
    {"untranslated remote character", returns_an_untranslated_remote_character},
+   {"raw remote NUL", raw_remote_null_is_returned_without_reading_the_next_byte},
    {"incomplete doorway input", local_null_starts_but_does_not_complete_doorway_input},
    {"complete sequence", returns_an_immediately_complete_control_sequence},
    {"doorway completion", completes_a_doorway_sequence},
@@ -366,6 +415,7 @@ static const UTTestCase ut_cases[] = {
    {"accumulated local input", accumulated_local_input_is_returned_immediately},
    {"unmatched accumulated input", unmatched_accumulated_input_falls_back_after_timeout},
    {"deferred doorway input", remote_null_defers_doorway_mode_until_buffer_drains},
+   {"raw deferred remote NUL", raw_input_returns_a_remote_null_buffered_by_translation},
    {"settled complete sequence", timeout_can_settle_for_a_complete_sequence},
    {"pending promotion conditions", pending_state_exercises_each_promotion_condition},
    {"absolute deadline", absolute_deadline_uses_the_same_translation_paths}
